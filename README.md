@@ -55,7 +55,7 @@ By using this you accept the risk. See [LICENSE](LICENSE) — it is provided as 
 | [beads](https://github.com/gastownhall/beads) (`bd`) | the ticket queue |
 | `git`, `jq` | |
 | zsh or bash | fish works, with one manual step |
-| [`code-review`](https://github.com/mattpocock/skills) | strongly recommended — you run it per branch at land time, not in the loop |
+| [`code-review`](https://github.com/mattpocock/skills) | strongly recommended — you run it per pull request at land time, not in the loop |
 | `grill-with-docs`, `to-spec`, `to-tickets`, `triage`, `tdd` | the authoring pipeline, same source |
 | [`bdui`](https://www.npmjs.com/package/beads-ui) | optional board for writing and triaging tickets |
 
@@ -122,7 +122,7 @@ run it as often as you like.
 <workspace-root>/
 ├── .beads/          the queue
 ├── .workspace/      the loop: script, prompt, config docs
-├── CONTEXT.md       shared glossary (optional, generated as a starter)
+├── GLOSSARY.md      shared glossary (optional, generated as a starter)
 ├── docs/adr/        architecture decisions (optional)
 └── <repo>/ ...      the code — either repos beside these, or this root itself
 ```
@@ -217,6 +217,10 @@ cat .workspace/logs/<latest>.log           # what it did, and why
 ```
 
 Then run your project's own verify command yourself.
+
+Tickets with a visible change should have screenshots in their notes. The loop attaches them with
+`bdui attach`, which the published `beads-ui` does not have yet; without it, the notes list the file
+paths.
 
 ## Credit
 

@@ -12,7 +12,7 @@ lead you to the wrong vocabulary.
 
 ## Before exploring, read these
 
-- **`<workspace-root>/CONTEXT.md`** - the workspace glossary, shared by every repo.
+- **`<workspace-root>/GLOSSARY.md`** - the workspace glossary, shared by every repo.
 - **`<workspace-root>/docs/adr/`** - architecture decision records, including cross-repo decisions such as how a contract propagates from a backend to its clients.
 - **`<workspace-root>/CLAUDE.md`** - the repo map.
   Read this to work out which repo a change belongs in before touching anything.
@@ -33,7 +33,7 @@ What genuinely varies per repo is *technical* convention, and each repo's own `A
 
 ```
 <workspace-root>/
-├── CONTEXT.md          ← the shared glossary
+├── GLOSSARY.md         ← the shared glossary
 ├── CLAUDE.md           ← repo map, local-only
 ├── docs/adr/
 │   ├── 0001-....md
@@ -48,12 +48,12 @@ What genuinely varies per repo is *technical* convention, and each repo's own `A
 These files are **local-only**.
 The workspace is not a git repository and is never committed, so nothing here reaches a team repo or CI.
 
-If the domain ever splits into genuinely separate contexts, for example core ordering versus billing, the upgrade path is a `CONTEXT-MAP.md` at the workspace root pointing at one `CONTEXT.md` per context.
+If the domain ever splits into genuinely separate contexts, for example core ordering versus billing, the upgrade path is a `GLOSSARY-MAP.md` at the workspace root pointing at one `GLOSSARY.md` per context.
 Don't reach for that until the single glossary actually becomes unwieldy.
 
 ## Use the glossary's vocabulary
 
-When your output names a domain concept, in an issue title, a refactor proposal, a hypothesis, or a test name, use the term as defined in `CONTEXT.md`.
+When your output names a domain concept, in an issue title, a refactor proposal, a hypothesis, or a test name, use the term as defined in `GLOSSARY.md`.
 Don't drift to synonyms the glossary explicitly avoids.
 
 If the concept you need isn't in the glossary yet, that's a signal.

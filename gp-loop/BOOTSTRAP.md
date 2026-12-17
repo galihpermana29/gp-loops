@@ -47,7 +47,7 @@ work, and `ralph.sh` handles each.
 <workspace-root>/
 ├── .beads/          the queue, discovered by every repo below it
 ├── .workspace/      tooling: ralph.sh, the prompt, config docs
-├── CONTEXT.md       shared glossary
+├── GLOSSARY.md      shared glossary
 ├── docs/adr/        decisions
 └── <repo>/ ...      one or more git repos
 ```
@@ -93,7 +93,7 @@ approving, and undo one part without unpicking the rest:
 - **Per-repo config.** Symlinks `docs/agents/issue-tracker.md` and `docs/agents/domain.md` to the
   canonical copies in `.workspace`, and adds `docs/agents/`, `.scratch/` and `AGENTS.md` to that
   repo's `.git/info/exclude`. One canonical file, no drift, nothing committed.
-- **Starters.** Writes an `AGENTS.md` into each repo and a `CONTEXT.md` at the workspace root, if
+- **Starters.** Writes an `AGENTS.md` into each repo and a `GLOSSARY.md` at the workspace root, if
   they are absent. Both are excluded from git, so they reach nobody until you decide otherwise.
   Commit them yourself once you have read them — most projects eventually want `AGENTS.md` shared.
 - **`AGENTS.md`.** Offers to fill it in by reading the repo, for any repo whose copy is missing or

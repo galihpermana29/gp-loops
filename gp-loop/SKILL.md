@@ -52,8 +52,9 @@ default nor dirty.
 git -C <workspace>/<repo> checkout -b <your-prefix>/<task-slug>
 ```
 
-**One branch per task, not per ticket.**
-Every ticket under the same epic stacks onto it, so the task lands as one reviewable diff.
+**One branch per pull request, not per ticket.**
+Tickets that land together share a branch, so they land as one reviewable diff.
+A large epic can be split into several stacked pull requests, each with its own branch.
 
 Done when: the target repo is on a task branch with a clean tree.
 
@@ -92,9 +93,10 @@ Then, in a single session:
 
 `/to-spec` synthesizes from conversation context rather than re-interviewing, so these three cannot
 be split across sessions.
-The grill writes terms into the workspace `CONTEXT.md` and decisions into `docs/adr/`.
+The grill writes terms into the workspace `GLOSSARY.md` and decisions into `docs/adr/`.
 `/to-spec` writes `.scratch/<slug>/spec.md` in the target repo.
 `/to-tickets` creates child tickets with blocking edges.
+The format of a ticket, readable for a person first, is in `docs/agents/issue-tracker.md` of the repo.
 
 #### Then write the orientation, in the same session
 
@@ -160,8 +162,8 @@ Fat tickets are the cheapest saving available, because every fixed cost above is
 ticket**. Sixteen thin tickets pay sixteen cold starts and sixteen searches for one branch's worth
 of work.
 
-Review is no longer among those per-ticket costs — the loop does not run it, you do, once per branch
-at land time (step 5). That is not the same as dropping it. An earlier experiment did drop it
+Review is no longer among those per-ticket costs — the loop does not run it, you do, once per pull
+request at land time (step 5). That is not the same as dropping it. An earlier experiment did drop it
 entirely and two functional defects reached the branch: a modal stranded on a confirmation it could
 not dismiss, and a date function that threw on one input and silently returned a wrong result on
 another. Both were diff-visible, so a branch-level review catches them — just later, after more
@@ -186,6 +188,8 @@ Keep three kinds of ticket behind the gate, labelled `ready-for-human` instead:
 
 A ticket whose output feeds others deserves a sign-off ticket between them, blocking every consumer.
 That way a wrong result stops at one ticket rather than propagating.
+Do the same after a risky ticket that many others build on, such as an API contract, a data migration
+or billing, so it is reviewed before the rest starts.
 
 Done when: `bd ready --label ready-for-agent` lists exactly the tickets you intend the loop to touch.
 
@@ -223,12 +227,17 @@ bd list --status=closed
 Read the iteration transcript in `.workspace/logs/` even on success.
 Then run the repo's own verify command yourself.
 
-**Then review the branch.** This is where review lives now — once, on the accumulated diff, not once
-per ticket:
+**Look at the evidence.** Every ticket with a visible change has screenshots in its notes, or says why
+not. `real app not checked` means that check is yours.
+
+**Then review the pull request, always.** This is where review lives now — once, on the accumulated
+diff when all its tickets are done, not once per ticket:
 
 ```
-/code-review      then: review since <default-branch>
+/code-review      then: review since <default-branch, or the branch this one is stacked on>
 ```
+
+If commits are added after the review, review those too.
 
 Every ticket note ends `not reviewed`, because none of them were. This step is what clears that, and
 it is reviewing the diff that actually lands rather than sixteen fragments of it — which also means
@@ -252,7 +261,7 @@ warns, but does not refuse, when `tdd` is missing. It no longer checks for `code
 no longer runs it — `bootstrap.sh --check` reports that one instead.
 
 **Where things live.** The queue is `<workspace>/.beads`. Tooling and prompts are in
-`<workspace>/.workspace`. The glossary is `<workspace>/CONTEXT.md`, decisions are
+`<workspace>/.workspace`. The glossary is `<workspace>/GLOSSARY.md`, decisions are
 `<workspace>/docs/adr/`.
 
 **Reaching the queue.** `bd` stops discovery at a git repo boundary, so plain `bd` inside a repo

@@ -15,7 +15,7 @@ Do not spend a tool call re-reading them.
 
 Read these two before doing anything else, since they are not loaded automatically:
 
-- `<workspace-root>/CONTEXT.md` - the shared domain glossary, if it exists.
+- `<workspace-root>/GLOSSARY.md` - the shared domain glossary, if it exists.
 - `<workspace-root>/docs/adr/` - architecture decisions touching your area, if any exist.
 
 `<workspace-root>` is the path given at the end of this prompt. Never guess it, and never read
@@ -26,14 +26,17 @@ Throughout this prompt, `bd` means `bd -C <workspace-root>`, using the workspace
 The beads database lives at the workspace root, not in this repo.
 `bd` on its own stops looking at the repo boundary and will not find it, so always pass `-C`.
 
-You need four beads commands and no others. Do not run `bd prime`:
+You need these commands for the bead and no others. Do not run `bd prime`:
 
 ```
 bd show <id>                        # only if you need a bead other than your own
 bd update <id> --append-notes "..."
 bd close <id> --reason="..."
 bd create --title="..." --priority=4
+bdui attach <id> <file>...          # adds screenshots to the bead's notes
 ```
+
+`bdui attach` takes no `-C`. Run it from inside this repo.
 
 ## 1. Your bead
 
@@ -71,7 +74,7 @@ If you spot something genuinely worth doing, file it: `bd create --title="..." -
 
 Use `/tdd` where the seams are already agreed in the spec.
 Follow the conventions in this repo's `AGENTS.md`.
-Use the vocabulary from `CONTEXT.md` in names, tests, and messages.
+Use the vocabulary from `GLOSSARY.md` in names, tests, and messages.
 
 Keep the loop tight:
 
@@ -89,8 +92,25 @@ Some repos have no test suite at all. Do not treat that as verification passing.
 Run the strongest check that does exist - a typecheck, a lint, a build - and carry on, but say so
 plainly rather than letting a weaker check stand in silently for a stronger one.
 
-Do not run `/code-review`. Review happens once per branch, at land time, driven by a human -
-not once per bead. Your verification is the check above, and nothing more.
+Do not run `/code-review`. Review happens once per pull request, at land time, driven by a human -
+not once per bead. Your verification is the check above, plus the evidence below.
+
+## 4b. Evidence
+
+If the bead changes what a user sees, attach screenshots before you close it.
+
+- Take one of each screen or state named in the acceptance criteria, in the running app.
+  Use the repo's own verification skill if it has one.
+- For a bug fix, attach the state before and after the fix.
+- If the running app cannot be opened, for example because it needs a sign-in, attach screenshots
+  from the browser tests instead. Write in the notes: `real app not checked: <reason>`.
+- If no screenshot is possible at all, say so in the notes, with the reason.
+- Look at every screenshot before you attach it. It must show what you claim, and no customer data.
+- Save the files in a new temporary folder (`mktemp -d`), never in the repo, so they are not committed.
+- If `bdui attach` does not exist on this machine, write the paths of the files in the notes.
+
+If the bead changes nothing visible, no screenshot is needed.
+Put the relevant command output or API response in the notes, without secrets or customer data.
 
 ## 5. Record
 
@@ -102,10 +122,11 @@ Only if verification passed with a zero exit:
    Name the command, not the outcome. `COMPLETE` means different things in a repo with a full suite
    and a repo with only a typecheck, and the person reading this later cannot tell which they got
    unless you write it down. If there was no test suite, say that here too.
-   End with `not reviewed`, because you did not review and the branch review has not happened yet.
+   End with `not reviewed`, because you did not review and the pull request review has not happened yet.
    A closed bead that looks reviewed and is not is the one thing this note exists to prevent.
-4. `bd close <id> --reason="<one line on what landed>"`
-5. Output `<promise>COMPLETE</promise>` as the last line of your response.
+4. Attach the evidence from section 4b.
+5. `bd close <id> --reason="<one line on what landed>"`
+6. Output `<promise>COMPLETE</promise>` as the last line of your response.
 
 If verification did not pass, do none of the above.
 Instead run `bd update <id> --append-notes "..."` describing precisely what you tried and how it failed, so the next iteration does not repeat it.

@@ -25,15 +25,16 @@ context per ticket costs a cold start each time and buys a predictable starting 
 The consequence is that ticket quality *is* output quality. A vague ticket cannot be rescued by
 context the agent no longer has.
 
-## Review happens once per branch, not once per ticket
+## Review happens once per pull request, not once per ticket
 
 The loop used to run `/code-review` in every iteration, and refused to start without the skill.
-It now runs it in none, and the human runs it once on the branch before landing.
+It now runs it in none, and the human runs it once on the pull request before landing.
 
 The arithmetic is the reason. `/code-review` spawns two sub-agents, each reading the standards
 documents and the diff; measured on one real review that came to roughly 173k tokens. The loop
 commits **per ticket**, so a sixteen-ticket epic paid that sixteen times — for a diff that lands
-once, because the loop puts every ticket of an epic on one branch. Sixteen reviews of fragments,
+once, because tickets that land together share one branch. A large epic can be several stacked pull
+requests, and each gets its own review. Sixteen reviews of fragments,
 where one review of the whole thing is what actually gates the merge.
 
 This is not the same as dropping review, which was tried and failed: two functional defects reached
@@ -49,6 +50,9 @@ Two things keep it honest. Every ticket note now ends `not reviewed`, so a close
 reviewed when it is not — the note the prompt already wrote gained a clause rather than the loop
 gaining a second note nobody would read. And `SKILL.md` step 5 makes the branch review an explicit
 step rather than an assumption.
+
+For a risky ticket that many others build on, a `ready-for-human` ticket after it buys the fast
+feedback back where it matters.
 
 `tdd` stays in the loop. It spawns no sub-agents, so it was never part of the cost, and its
 pre-agreed-seams rule is satisfied by `/to-spec`, which confirms seams with a human and records them.
@@ -118,7 +122,7 @@ rule for anyone editing them: no absolute path survives a copy, so do not write 
 
 ## Starters are generated, and excluded from git
 
-The prompt tells the agent to follow the repo's `AGENTS.md` and use `CONTEXT.md`'s vocabulary. In a
+The prompt tells the agent to follow the repo's `AGENTS.md` and use `GLOSSARY.md`'s vocabulary. In a
 fresh repo neither exists, and the instruction becomes noise the agent has to decide how to ignore.
 
 Generating them keeps the prompt unconditional. The alternatives were conditional wording in the

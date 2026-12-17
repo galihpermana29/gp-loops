@@ -54,6 +54,6 @@
 <!--
   Point at the workspace glossary rather than repeating it:
 
-  The shared glossary is CONTEXT.md at the workspace root.
+  The shared glossary is GLOSSARY.md at the workspace root.
   Use its vocabulary in names, tests, and commit messages.
 -->

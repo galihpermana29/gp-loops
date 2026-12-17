@@ -61,6 +61,53 @@ The words high, medium, and low are not valid.
 
 Use `--validate` to confirm the description carries the required sections before publishing.
 
+### Write it for a person first
+
+A person reads the ticket on the board, and an agent works from it. Both use the same description:
+the top is for the person, the part under `## For the agent` is for the agent.
+Use this format instead of the template of the skill that creates the ticket.
+
+```markdown
+<One or two sentences: what changes and for whom. No file names, no code terms.>
+
+**Why:** <the problem today, or the reason for this work>
+
+**You will see:** <what is different on screen, or "nothing changes on screen">
+
+**Not included:** <what is left out on purpose, if a reader could expect it>
+
+## For the agent
+
+<files, limits, technical decisions>
+```
+
+- Write in English, in short and plain sentences.
+- The title names the result, not a phase number:
+  "Move the pop-ups to our own components", not "UI migration 5a".
+- The top must make sense without opening the spec or the code.
+- A small ticket needs only the opening sentences and **Why**. Leave out empty sections.
+- A bug also has a `## Steps to Reproduce` section, above `## For the agent`. `--validate` requires it.
+- An epic uses the same format, and says what is true when all its tickets are done.
+
+Split the acceptance criteria by who checks them, and leave out a group that is empty:
+
+```markdown
+**Agent checks**
+- <what a command or a screenshot can prove>
+- Verify command: `<command>` exits zero.
+
+**A person checks**
+- <what needs a sign-in or a judgement>
+```
+
+### Evidence
+
+- The acceptance criteria of a visible change name the screens, states and widths to capture.
+- Attach a mockup to the ticket it belongs to, from a folder inside the workspace:
+  `bdui attach <id> mockup.png --source ui --to description`
+- If the app needs a sign-in, say how the agent gets in, or put the check under "A person checks".
+- The board can be open to others on the network. Never attach customer data.
+
 ## When a skill says "fetch the relevant ticket"
 
 ```bash

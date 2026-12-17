@@ -273,11 +273,11 @@ if [[ -d "$ROOT/.git" ]] && $CHECK_ONLY; then
   if [[ -r "$ROOT/docs/agents/issue-tracker.md" ]]; then wired=$((wired+1)); else skipped=$((skipped+1)); fi
 elif [[ -d "$ROOT/.git" ]]; then
   wire_repo "$ROOT" "../.."
-  # CONTEXT.md belongs here as much as .workspace/ does. In a multi-repo
+  # GLOSSARY.md belongs here as much as .workspace/ does. In a multi-repo
   # workspace it sits above every repo and no git tree sees it; in a single-repo
   # one it lands *inside* the repo, and an untracked starter is enough to trip
   # ralph.sh's clean-tree guard - so the loop would never run at all.
-  for pat in '.workspace/' 'CONTEXT.md'; do
+  for pat in '.workspace/' 'GLOSSARY.md'; do
     grep -qxF "$pat" "$ROOT/.git/info/exclude" 2>/dev/null || echo "$pat" >>"$ROOT/.git/info/exclude"
   done
   did "excluded the tooling from the workspace root's own repo"
@@ -295,13 +295,16 @@ else
   pass "$wired repo(s) wired"
 fi
 
-if [[ -e "$ROOT/CONTEXT.md" ]]; then
-  pass "CONTEXT.md present"
+if [[ -e "$ROOT/GLOSSARY.md" ]]; then
+  pass "GLOSSARY.md present"
+elif [[ -e "$ROOT/CONTEXT.md" ]]; then
+  # The glossary's old name. A starter beside it would leave two glossaries.
+  todo "glossary still has its old name; rename CONTEXT.md to GLOSSARY.md"
 elif $CHECK_ONLY; then
-  todo "no CONTEXT.md; would write a starter"
+  todo "no GLOSSARY.md; would write a starter"
 else
-  cp "$TEMPLATE/starters/CONTEXT.md" "$ROOT/CONTEXT.md"
-  did "wrote a starter CONTEXT.md at the workspace root"
+  cp "$TEMPLATE/starters/GLOSSARY.md" "$ROOT/GLOSSARY.md"
+  did "wrote a starter GLOSSARY.md at the workspace root"
 fi
 
 # --- 6. AGENTS.md -----------------------------------------------------------
@@ -342,7 +345,7 @@ Rules:
 - Under ## Commands, mark the verify command explicitly - the single command that proves a change is good. If the project has no test suite, say so in one plain sentence and name the strongest check that does exist (a typecheck, a lint, a build). Do not present a weaker check as if it were a test suite.
 - Under ## Conventions, describe only patterns you can see repeated in the code: how errors are handled, how modules are laid out, naming, anything counterintuitive. Do not invent house style.
 - Under ## Testing, describe the framework and where tests live. If there are none, say that plainly.
-- Keep ## Domain short, and point at the workspace CONTEXT.md rather than repeating it.
+- Keep ## Domain short, and point at the workspace GLOSSARY.md rather than repeating it.
 
 Be concise and concrete. Prefer omitting a section to padding it.
 
