@@ -7,8 +7,11 @@ you are the one who runs these steps. Do not print them for the user to copy: sa
 to do, then do it. Every command still surfaces as a permission prompt they approve, so showing your
 work and doing the work are not in tension.
 
-There are exactly two things only the user can decide: **which directory is the workspace**, and
-**the ticket prefix**. Ask those. Everything else you can determine.
+There are exactly two things only the user can decide: **the workspace shape** (a wrapper folder
+around the repos, or the repo itself) and **the ticket prefix**. Ask those in the chat, one at a
+time, as `SKILL.md` describes under "Two questions before a new workspace", and pass the prefix with
+`--prefix`: the bootstrap's own prompt reads from a terminal, which an agent does not have.
+Everything else you can determine.
 
 The whole flow is one command, run twice:
 
@@ -62,7 +65,7 @@ loop's clean-tree guard sees permanently untracked tooling and never runs.
 
 ## 3. The queue
 
-`bootstrap.sh` creates this. It asks for a prefix, suggesting one from the directory name, and runs:
+`bootstrap.sh` creates this. It takes the prefix from `--prefix`, or else asks in the terminal, suggesting one from the directory name, and runs:
 
 ```bash
 (cd <workspace-root> && env -u BEADS_DIR bd init -p <prefix> --non-interactive --stealth --skip-agents)

@@ -31,8 +31,31 @@ Read it, then take one of two branches:
   still approve each command through the normal permission prompt, so nothing happens silently.
 - **Everything reports `ok`** → the workspace is ready. Go to the runbook below.
 
-If the directory is not obviously the workspace root, ask which directory it is. That, and the ticket
-prefix, are the only two things the user has to decide.
+### Two questions before a new workspace
+
+When `--check` reports no queue, the user decides two things and you decide nothing else.
+Ask them in the chat, one at a time, and wait for each answer: the bootstrap's own prompts never reach
+the user when you run it.
+
+1. **The shape.** Name the repo or folder you found, then ask which shape they want:
+   - *a wrapper folder* that holds this repo and later siblings, with one queue for all of them, as in
+     `~/Documents/work/maul`. Ask for the folder's name, or propose one, and say that the repo moves
+     into it.
+   - *the repo itself is the workspace*, as in `~/Documents/work/hbdtoyou`. The tooling lands inside
+     the repo, excluded from git.
+
+   Recommend the wrapper when the project has, or will soon have, more than one repo that a ticket
+   can touch; otherwise the repo itself.
+2. **The ticket prefix.** Suggest a short one from the name (the bootstrap's default is the initials
+   of a hyphenated name, otherwise its first three letters), say that IDs will read `<prefix>-1`, and
+   that it cannot be changed later without renaming every ticket.
+
+Then run `bootstrap.sh --prefix <answer> <workspace-root>`.
+Moving a repo into a new wrapper folder is a step the user approves on its own: say which folder moves
+where before you run `mv`.
+
+For an existing workspace, with `.beads` already there, ask neither: re-run the bootstrap from its
+root, which also wires a repo that was added since.
 
 **Acting on their behalf covers setup, not long-running processes.** Anything that keeps running after
 you stop — a server, a watcher, a daemon, and the loop itself — is offered and waited on, never

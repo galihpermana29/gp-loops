@@ -13,6 +13,7 @@
 #   ./bootstrap.sh --check [workspace-root]  # report only, change nothing
 #   ./bootstrap.sh --sync [workspace-root]   # refresh tooling from the skill, keep config
 #   ./bootstrap.sh --yes [workspace-root]    # do not prompt before installing skills
+#   ./bootstrap.sh --prefix <p> [workspace-root]  # ticket prefix, decided beforehand
 #
 set -euo pipefail
 
@@ -22,11 +23,13 @@ TEMPLATE="$SKILL_DIR/template"
 CHECK_ONLY=false
 ASSUME_YES=false
 SYNC=false
+PREFIX_GIVEN=''
 while [[ "${1:-}" == --* ]]; do
   case "$1" in
     --check) CHECK_ONLY=true ;;
     --sync) SYNC=true ;;
     --yes|-y) ASSUME_YES=true ;;
+    --prefix) shift; PREFIX_GIVEN=$(tr -cd '[:alnum:]' <<<"${1:-}" | tr '[:upper:]' '[:lower:]') ;;
     *) printf 'unknown flag: %s\n' "$1" >&2; exit 2 ;;
   esac
   shift
@@ -86,8 +89,10 @@ elif ! command -v bd >/dev/null; then
   todo "no queue, and bd is not installed yet - install it, then re-run this"
 else
   DEFAULT_PREFIX=$(suggest_prefix "$(basename "$ROOT")")
-  PREFIX="$DEFAULT_PREFIX"
-  if ! $ASSUME_YES; then
+  PREFIX="${PREFIX_GIVEN:-$DEFAULT_PREFIX}"
+  # An agent has no terminal to answer in, so it asks in the chat and passes
+  # the answer with --prefix.
+  if [[ -z "$PREFIX_GIVEN" ]] && ! $ASSUME_YES; then
     printf '  Ticket prefix for this workspace, so its IDs read %s-1, %s-2 [%s]: ' \
       "$DEFAULT_PREFIX" "$DEFAULT_PREFIX" "$DEFAULT_PREFIX"
     read -r reply </dev/tty || reply=""

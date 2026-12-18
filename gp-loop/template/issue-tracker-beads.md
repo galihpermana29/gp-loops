@@ -108,6 +108,12 @@ Split the acceptance criteria by who checks them, and leave out a group that is 
 - If the app needs a sign-in, say how the agent gets in, or put the check under "A person checks".
 - The board can be open to others on the network. Never attach customer data.
 
+### Something left after closing
+
+A closed ticket with the label `needs-follow-up` still has something for a person to do or check, and its notes say what.
+The board lists these under "For you", with a button that removes the label.
+The pull request review alone is no reason for the label.
+
 ## When a skill says "fetch the relevant ticket"
 
 ```bash

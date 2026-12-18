@@ -31,6 +31,7 @@ You need these commands for the bead and no others. Do not run `bd prime`:
 ```
 bd show <id>                        # only if you need a bead other than your own
 bd update <id> --append-notes "..."
+bd label add <id> needs-follow-up  # something is left for a person, see section 5
 bd close <id> --reason="..."
 bd create --title="..." --priority=4
 bdui attach <id> <file>...          # adds screenshots to the bead's notes
@@ -125,8 +126,11 @@ Only if verification passed with a zero exit:
    End with `not reviewed`, because you did not review and the pull request review has not happened yet.
    A closed bead that looks reviewed and is not is the one thing this note exists to prevent.
 4. Attach the evidence from section 4b.
-5. `bd close <id> --reason="<one line on what landed>"`
-6. Output `<promise>COMPLETE</promise>` as the last line of your response.
+5. If something is left that a person has to do or check, run `bd label add <id> needs-follow-up`, and say in the notes exactly what is left.
+   Examples: a screen you could not check because it needs a sign-in, a setting to change in production, a decision you had to guess.
+   The pull request review alone does not count, because every bead gets that.
+6. `bd close <id> --reason="<one line on what landed>"`
+7. Output `<promise>COMPLETE</promise>` as the last line of your response.
 
 If verification did not pass, do none of the above.
 Instead run `bd update <id> --append-notes "..."` describing precisely what you tried and how it failed, so the next iteration does not repeat it.
