@@ -5,10 +5,11 @@ disable-model-invocation: true
 ---
 
 Work is tracked in **beads**, one database per workspace, shared by every repo inside it.
-Work is executed by a **loop**: a fresh `claude --print` per ticket, so every iteration starts with a
+Work is executed by a **loop**: a fresh agent process per ticket, so every iteration starts with a
 clean context window and disk is the only memory.
+The agent is Claude Code by default, or opencode with `RALPH_AGENT=opencode`.
 
-> **The loop runs Claude with `--dangerously-skip-permissions`.** It has to — an unattended loop
+> **The loop runs Claude with `--dangerously-skip-permissions`, or opencode with `--auto`.** It has to — an unattended loop
 > cannot answer permission prompts. Every iteration can read, write and execute anything your user
 > account can. The guards protect the repository, not the machine. See the README before first use.
 
@@ -56,6 +57,13 @@ where before you run `mv`.
 
 For an existing workspace, with `.beads` already there, ask neither: re-run the bootstrap from its
 root, which also wires a repo that was added since.
+
+**The after-init hook.** If the bootstrap that created the queue ends with an `after-init` todo, the
+machine has a local step for new workspaces at `~/.config/gp-loop/after-init`, such as connecting the
+queue to a shared board.
+Ask the user in the chat whether to run it, saying what it is for if you can tell, and run the
+command the todo names only on a yes.
+It is asked for every time because it may change things beyond this workspace.
 
 **Acting on their behalf covers setup, not long-running processes.** Anything that keeps running after
 you stop — a server, a watcher, a daemon, and the loop itself — is offered and waited on, never
@@ -271,7 +279,7 @@ you were not ready to land is wasted.
 
 **Also read `.workspace/costs.tsv`.** It has a row per iteration. The `subagents` column shows how
 wide each search went, and `models` shows what actually ran — an unset `RALPH_MODEL` inherits your
-Claude Code default, so check it says what you expect before running a long batch.
+agent's default, so check it says what you expect before running a long batch.
 
 The loop never pushes.
 Review and landing stay yours.

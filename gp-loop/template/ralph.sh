@@ -2,18 +2,20 @@
 #
 # ralph.sh - canonical Ralph loop over the beads queue.
 #
-# Each iteration is a fresh `claude --print` process, so the context window is
-# reset every time. All memory lives in beads and on disk. One bead per
+# Each iteration is a fresh agent process (`claude --print` or `opencode run`),
+# so the context window is reset every time. All memory lives in beads and on disk. One bead per
 # iteration.
 #
 # Usage:
 #   ./ralph.sh [max_iterations]        # default 10
-#   ./ralph.sh --dry-run [max]         # pick and report work, never invoke claude
+#   ./ralph.sh --dry-run [max]         # pick and report work, never invoke the agent
 #
 # Environment:
+#   RALPH_AGENT    claude (default) or opencode
 #   RALPH_PROMPT   override the prompt file
-#   RALPH_MODEL    model for every iteration; unset inherits your Claude Code
-#                  default, which is worth checking - see costs.tsv
+#   RALPH_MODEL    model for every iteration; unset inherits the agent's own
+#                  default, which is worth checking - see costs.tsv. Claude
+#                  takes `sonnet`, opencode takes `provider/model`.
 #
 set -euo pipefail
 
@@ -42,12 +44,32 @@ MAX_ATTEMPTS=3
 # default is - if that is opus, every iteration is an opus iteration.
 MODEL="${RALPH_MODEL:-}"
 
+# Which coding agent runs each iteration. Everything else about the loop - the
+# queue, the guards, the prompt, the promise - is the same for both; only the
+# command line and the shape of what it prints differ, and both are handled
+# below so the rest of the script never asks which one it is talking to.
+AGENT="${RALPH_AGENT:-claude}"
+case "$AGENT" in
+  claude) AGENT_BIN=$(command -v claude || true) ;;
+  # The opencode installer puts it in ~/.opencode/bin without touching PATH.
+  opencode) AGENT_BIN=$(command -v opencode || { [[ -x "$HOME/.opencode/bin/opencode" ]] && printf '%s' "$HOME/.opencode/bin/opencode"; } || true) ;;
+  *)
+    printf 'gp-loop: RALPH_AGENT must be claude or opencode, not %s\n' "$AGENT" >&2
+    exit 2
+    ;;
+esac
+
 DRY_RUN=false
 if [[ "${1:-}" == "--dry-run" ]]; then
   DRY_RUN=true
   shift
 fi
 MAX_ITERATIONS="${1:-10}"
+
+if [[ -z "$AGENT_BIN" && "$DRY_RUN" != true ]]; then
+  printf 'gp-loop: %s is not installed (RALPH_AGENT=%s)\n' "$AGENT" "$AGENT" >&2
+  exit 1
+fi
 
 mkdir -p "$LOG_DIR"
 touch "$ATTEMPTS_FILE"
@@ -64,7 +86,9 @@ touch "$ATTEMPTS_FILE"
 require_skills() {
   local s
   for s in tdd; do
-    [[ -e "$HOME/.claude/skills/$s" ]] \
+    # opencode also reads ~/.claude/skills, so one location covers both agents;
+    # the other two are where each agent's own installers put skills.
+    [[ -e "$HOME/.claude/skills/$s" || -e "$HOME/.agents/skills/$s" || -e "$HOME/.config/opencode/skills/$s" ]] \
       || printf 'gp-loop: warning - %s is not installed; the loop will skip it\n' "$s" >&2
   done
 }
@@ -118,13 +142,113 @@ stash_debris() {
   fi
 }
 
+# --- the agent ---------------------------------------------------------------
+# run_agent prints whatever the agent printed and returns its exit code.
+# agent_envelope turns that into one JSON object shaped like Claude's
+# `--output-format json` result, so record_cost and the promise check read a
+# single shape whichever agent ran.
+run_agent() {
+  local dir="$1" prompt="$2"
+  case "$AGENT" in
+    claude)
+      (cd "$dir" && printf '%s' "$prompt" \
+        | "$AGENT_BIN" --dangerously-skip-permissions --print --output-format json \
+          ${MODEL:+--model "$MODEL"} 2>&1)
+      ;;
+    opencode)
+      # --standalone: a private server per iteration. The shared background
+      # service keeps instruction files it has already read, so an AGENTS.md
+      # edited between iterations would go unseen.
+      # --auto: approve every permission not explicitly denied, the opencode
+      # counterpart of --dangerously-skip-permissions.
+      # The question tool is denied because nobody is there to answer, and an
+      # iteration waiting on a question would wait forever.
+      (cd "$dir" && printf '%s' "$prompt" \
+        | OPENCODE_CONFIG_CONTENT='{"permission":{"question":"deny"}}' \
+          "$AGENT_BIN" run --standalone --auto --archived --format json \
+          --title "ralph $id" ${MODEL:+--model "$MODEL"} 2>&1)
+      ;;
+  esac
+}
+
+agent_envelope() {
+  local output="$1"
+  case "$AGENT" in
+    claude)
+      # stderr is mixed in, and a single warning line there used to make the
+      # whole output unparseable: a bead that had committed was then counted as
+      # a failure with no cost recorded. The result is one JSON line of its own.
+      jq -R 'fromjson? // empty' <<<"$output" 2>/dev/null \
+        | jq -s 'map(select(type == "object" and .type == "result")) | last // {}' 2>/dev/null \
+        || printf '{}'
+      ;;
+    opencode)
+      # One JSON event per line, with stderr mixed in, so non-JSON lines are
+      # dropped first. The result is the text of the last assistant message
+      # only, as Claude's `.result` is: the promise quoted in an earlier
+      # message must not count as the promise made at the end.
+      jq -R 'fromjson? // empty' <<<"$output" 2>/dev/null | jq -s --arg model "${MODEL:-opencode default}" '
+        if length == 0 then {} else
+        (map(select(.type == "text")) | last | .part.messageID) as $last
+        | map(select(.type == "step_finish") | .part) as $steps
+        | {
+            result: (map(select(.type == "text" and .part.messageID == $last) | .part.text) | join("\n")),
+            total_cost_usd: ($steps | map(.cost // 0) | add),
+            usage: {
+              input_tokens: ($steps | map(.tokens.input // 0) | add),
+              output_tokens: ($steps | map((.tokens.output // 0) + (.tokens.reasoning // 0)) | add),
+              cache_read_input_tokens: ($steps | map(.tokens.cache.read // 0) | add),
+              cache_creation_input_tokens: ($steps | map(.tokens.cache.write // 0) | add)
+            },
+            subagent_stats: {spawned: (map(select(.type == "tool_use" and .part.tool == "subagent")) | length)},
+            num_turns: ($steps | length),
+            duration_api_ms: ((map(.timestamp // empty) | max) - (map(.timestamp // empty) | min)),
+            modelUsage: {($model): {}}
+          }
+        end' 2>/dev/null || printf '{}'
+      ;;
+  esac
+}
+
+# A dropped connection is not the bead's fault; see where this is called.
+is_transient() {
+  local logfile="$1" pattern='(ConnectionRefused|ETIMEDOUT|ECONNRESET|ENOTFOUND|fetch failed)'
+  case "$AGENT" in
+    claude) grep -qE "API Error.*$pattern" "$logfile" ;;
+    opencode) grep '"type":"error"' "$logfile" | grep -qE "$pattern" ;;
+  esac
+}
+
+# Claude loads every CLAUDE.md from the repo up through its parents. opencode
+# reads AGENTS.md (or CLAUDE.md when there is none) and stops at the git root,
+# so a multi-repo workspace's own CLAUDE.md, which sits above every repo, never
+# reaches it. These are the files Claude would have seen that opencode will
+# not, to be inlined so both agents start from the same instructions. Global
+# ~/.claude/CLAUDE.md is left out: opencode reads that one itself.
+instructions_opencode_misses() {
+  local repo_path="$1" d f seen=""
+  [[ "$AGENT" == opencode ]] || return 0
+  for d in "$ROOT" "$repo_path"; do
+    f="$d/CLAUDE.md"
+    [[ -f "$f" ]] || continue
+    if [[ "$d" == "$repo_path" ]]; then
+      # opencode reads this one itself unless an AGENTS.md shadows it.
+      [[ -e "$d/AGENTS.md" ]] || continue
+      [[ "$(realpath "$d/AGENTS.md")" == "$(realpath "$f")" ]] && continue
+    fi
+    [[ " $seen " == *" $(realpath "$f") "* ]] && continue
+    seen="$seen $(realpath "$f")"
+    printf '%s\n' "$f"
+  done
+}
+
 # One tab-separated row per iteration, appended.
 #
 # `subagents` is the column worth watching. The loop's own prompt tells each
 # iteration to delegate its codebase search, and nothing ever counted how wide
 # that went - so a single bead could quietly fan out into several full-repo
 # sweeps, each paying its own cold start. `models` is here because an unset
-# RALPH_MODEL inherits your Claude Code default, and finding out from this file
+# RALPH_MODEL inherits the agent's own default, and finding out from this file
 # that every iteration ran on opus is the whole point.
 #
 # Costs nothing when the envelope is unparseable (a crash before JSON): the row
@@ -292,6 +416,11 @@ for ((i = 1; i <= MAX_ITERATIONS; i++)); do
     else
       printf '\n## Orientation\n\nNone written for this epic. Search the codebase from scratch, as section 2 describes.\n'
     fi
+    while IFS= read -r f; do
+      [[ -n "$f" ]] || continue
+      printf '\n## Instructions from `%s`\n\n%s\n' "$f" "$(cat "$f")"
+      log "inlined $f (opencode does not load it)" >&2
+    done < <(instructions_opencode_misses "$repo_path")
   )
 
   set +e
@@ -299,31 +428,30 @@ for ((i = 1; i <= MAX_ITERATIONS; i++)); do
   # promise now lives in `.result`, so it is extracted rather than grepped out of
   # the whole envelope - grepping the raw JSON would also match the promise if the
   # agent merely quoted it while explaining itself.
-  output=$(cd "$repo_path" && printf '%s' "$prompt" \
-    | claude --dangerously-skip-permissions --print --output-format json \
-      ${MODEL:+--model "$MODEL"} 2>&1)
-  claude_exit=$?
+  output=$(run_agent "$repo_path" "$prompt")
+  agent_exit=$?
   set -e
 
   printf '%s\n' "$output" >"$logfile"
+  envelope=$(agent_envelope "$output")
 
-  # Absent on a crash, and on any path where claude died before emitting JSON.
-  result_text=$(jq -r '.result // empty' <<<"$output" 2>/dev/null || true)
-  record_cost "$id" "$((attempts + 1))" "$output"
+  # Absent on a crash, and on any path where the agent died before emitting JSON.
+  result_text=$(jq -r '.result // empty' <<<"$envelope" 2>/dev/null || true)
+  record_cost "$id" "$((attempts + 1))" "$envelope"
 
-  if ((claude_exit != 0)); then
+  if ((agent_exit != 0)); then
     stash_debris "$id" "$repo_path"
     # A dropped connection is not the bead's fault. Counting it would let a
     # flaky network spend the retry budget meant for genuine failures and park
     # a ticket that was never broken. The iteration is still spent; the strike
     # is not.
-    if grep -qE 'API Error.*(ConnectionRefused|ETIMEDOUT|ECONNRESET|ENOTFOUND|fetch failed)' "$logfile"; then
+    if is_transient "$logfile"; then
       bdw update "$id" --status open >/dev/null
       log "TRANSIENT $id: network error, attempt not counted"
       continue
     fi
-    record_failure "$id" "claude exited $claude_exit (see $logfile)"
-    log "FAILED $id: claude exited $claude_exit"
+    record_failure "$id" "$AGENT exited $agent_exit (see $logfile)"
+    log "FAILED $id: $AGENT exited $agent_exit"
     continue
   fi
 

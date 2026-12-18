@@ -24,6 +24,11 @@ CHECK_ONLY=false
 ASSUME_YES=false
 SYNC=false
 PREFIX_GIVEN=''
+NEW_QUEUE=false
+# A machine-local step to run once a workspace has a new queue, such as
+# registering it with a shared board. It lives outside the skill because what it
+# does is specific to one machine.
+AFTER_INIT="${GP_LOOP_AFTER_INIT:-$HOME/.config/gp-loop/after-init}"
 while [[ "${1:-}" == --* ]]; do
   case "$1" in
     --check) CHECK_ONLY=true ;;
@@ -55,6 +60,11 @@ command -v git  >/dev/null && pass "git"  || fail "git missing"
 command -v jq   >/dev/null && pass "jq"   || todo "jq missing:    brew install jq"
 command -v bv   >/dev/null && pass "bv (optional, read-only TUI)"   || todo "bv missing:    brew install beads_viewer"
 command -v bdui >/dev/null && pass "bdui (the board you write tickets on)"  || todo "bdui missing:  npm i -g beads-ui"
+# The loop runs either agent (RALPH_AGENT); one is enough.
+OPENCODE_BIN=$(command -v opencode || { [[ -x "$HOME/.opencode/bin/opencode" ]] && printf '%s' "$HOME/.opencode/bin/opencode"; } || true)
+command -v claude >/dev/null && pass "claude (the default agent)"
+[[ -n "$OPENCODE_BIN" ]] && pass "opencode (RALPH_AGENT=opencode)"
+command -v claude >/dev/null || [[ -n "$OPENCODE_BIN" ]] || todo "no agent: install Claude Code or opencode"
 
 # --- 2. the queue -----------------------------------------------------------
 # Created here rather than left as an instruction to paste. The prefix is the
@@ -95,15 +105,26 @@ else
   if [[ -z "$PREFIX_GIVEN" ]] && ! $ASSUME_YES; then
     printf '  Ticket prefix for this workspace, so its IDs read %s-1, %s-2 [%s]: ' \
       "$DEFAULT_PREFIX" "$DEFAULT_PREFIX" "$DEFAULT_PREFIX"
-    read -r reply </dev/tty || reply=""
+    { read -r reply </dev/tty; } 2>/dev/null || { reply=""; echo; }
     [[ -n "$reply" ]] && PREFIX=$(tr -cd '[:alnum:]' <<<"$reply" | tr '[:upper:]' '[:lower:]')
   fi
   # BEADS_DIR is unset for this call only. The shell hook exports it from
   # whichever workspace you last stood in, and bd would otherwise report that
   # this one is "already initialized" while naming a path you did not expect.
+  had_git=false
+  [[ -e "$ROOT/.git" ]] && had_git=true
   if (cd "$ROOT" && env -u BEADS_DIR bd init -p "$PREFIX" \
         --non-interactive --stealth --skip-agents >/dev/null 2>&1); then
     did "created the queue, prefix $PREFIX (tickets will be ${PREFIX}-1, ${PREFIX}-2, ...)"
+    NEW_QUEUE=true
+    # bd init runs `git init` in a directory that is not a repo. In a wrapper
+    # folder that turns the workspace root into an empty repo of its own, and
+    # the rest of this script then wires it as a single-repo workspace as well.
+    # Only a repo bd just made, with no commits, is removed.
+    if ! $had_git && [[ -d "$ROOT/.git" ]] && ! git -C "$ROOT" rev-parse --verify -q HEAD >/dev/null; then
+      rm -rf "$ROOT/.git"
+      did "removed the empty git repo bd init created at the workspace root"
+    fi
   else
     fail "bd init failed; run it yourself to see why:"
     printf '        (cd %s && env -u BEADS_DIR bd init -p %s --non-interactive --stealth --skip-agents)\n' \
@@ -406,15 +427,15 @@ elif $CHECK_ONLY; then
       todo "$(basename "$d"): no AGENTS.md"
     fi
   done
-elif ! command -v claude >/dev/null; then
-  todo "claude not on PATH; fill in AGENTS.md by hand in: ${NEEDS_AGENTS[*]##*/}"
+elif ! command -v claude >/dev/null && [[ -z "$OPENCODE_BIN" ]]; then
+  todo "no agent installed; fill in AGENTS.md by hand in: ${NEEDS_AGENTS[*]##*/}"
 else
   reply=n
   if $ASSUME_YES; then
     reply=y
   else
-    printf '  Generate AGENTS.md for %d repo(s) by reading them with Claude? [y/N] ' "${#NEEDS_AGENTS[@]}"
-    read -r reply </dev/tty || reply=n
+    printf '  Generate AGENTS.md for %d repo(s) by reading them with an agent? [y/N] ' "${#NEEDS_AGENTS[@]}"
+    { read -r reply </dev/tty; } 2>/dev/null || { reply=n; echo; }
   fi
   if [[ "$reply" == [yY]* ]]; then
     for d in "${NEEDS_AGENTS[@]}"; do
@@ -423,8 +444,22 @@ else
       # The prompt goes in on stdin, not as an argument: `--allowed-tools` is
       # variadic, so a trailing argument is swallowed as another tool name and
       # claude exits complaining it was given no input.
-      generated=$(cd "$d" && printf '%s' "$AGENTS_PROMPT" \
-        | claude --print --allowed-tools "Read,Glob,Grep" 2>/dev/null || true)
+      #
+      # Claude when it is installed, opencode otherwise. Either way the
+      # generator can only read: opencode gets every permission denied except
+      # reading and searching, which also hides its shell and edit tools.
+      if command -v claude >/dev/null; then
+        generated=$(cd "$d" && printf '%s' "$AGENTS_PROMPT" \
+          | claude --print --allowed-tools "Read,Glob,Grep" 2>/dev/null || true)
+      else
+        generated=$(cd "$d" && printf '%s' "$AGENTS_PROMPT" \
+          | OPENCODE_CONFIG_CONTENT='{"permission":{"*":"deny","read":"allow","glob":"allow","grep":"allow","list":"allow"}}' \
+            "$OPENCODE_BIN" run --standalone --archived --format json 2>/dev/null \
+          | jq -R 'fromjson? // empty' | jq -rs '
+              (map(select(.type == "text")) | last | .part.messageID) as $last
+              | map(select(.type == "text" and .part.messageID == $last) | .part.text) | join("\n")' \
+          2>/dev/null || true)
+      fi
       # A short answer means it errored, refused, or found nothing. The starter
       # is a better outcome than a truncated file that looks authoritative.
       if [[ ${#generated} -lt 200 ]]; then
@@ -450,7 +485,7 @@ REQUIRED=(code-review tdd)
 PIPELINE=(grill-with-docs to-spec to-tickets triage)
 missing=()
 for s in "${REQUIRED[@]}" "${PIPELINE[@]}"; do
-  if [[ -e "$HOME/.claude/skills/$s" ]]; then pass "$s"; else missing+=("$s"); fi
+  if [[ -e "$HOME/.claude/skills/$s" || -e "$HOME/.agents/skills/$s" || -e "$HOME/.config/opencode/skills/$s" ]]; then pass "$s"; else missing+=("$s"); fi
 done
 
 if ((${#missing[@]})); then
@@ -463,7 +498,7 @@ if ((${#missing[@]})); then
       install=true
     else
       printf '\n  Install %d missing skill(s) from mattpocock/skills? [y/N] ' "${#missing[@]}"
-      read -r reply </dev/tty || reply=""
+      { read -r reply </dev/tty; } 2>/dev/null || { reply=""; echo; }
       [[ "$reply" == [yY]* ]] && install=true
     fi
     if $install; then
@@ -491,6 +526,27 @@ if [[ -x "$WS/ralph.sh" ]]; then
   fi
 else
   todo "no ralph.sh yet"
+fi
+
+# --- 8. after init ----------------------------------------------------------
+# Only on the run that created the queue. The hook may touch other machines, so
+# it is asked for, never assumed; an agent has no terminal to answer in, so it
+# gets a todo naming the command and asks in the chat instead.
+if $NEW_QUEUE && [[ -x "$AFTER_INIT" ]]; then
+  echo
+  echo "after init"
+  reply=n
+  if $ASSUME_YES; then
+    reply=y
+  else
+    printf '  Run %s for this workspace? [y/N] ' "$AFTER_INIT"
+    { read -r reply </dev/tty; } 2>/dev/null || { reply=""; echo; }
+  fi
+  if [[ "$reply" == [yY]* ]]; then
+    if "$AFTER_INIT" "$ROOT"; then did "ran $AFTER_INIT"; else fail "$AFTER_INIT failed; re-run it:  $AFTER_INIT $ROOT"; fi
+  else
+    todo "after-init hook not run; ask the user, then run:  $AFTER_INIT $ROOT"
+  fi
 fi
 
 echo

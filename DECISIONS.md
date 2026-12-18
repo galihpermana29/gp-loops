@@ -151,6 +151,26 @@ without affecting the others. The cost is that a fix to the template does not re
 workspaces. That is the right trade for tooling somebody else owns: surprising them with a changed
 loop is worse than them running a slightly old one.
 
+## The agent is a choice, Claude Code by default
+
+The loop drives either Claude Code or opencode, picked with `RALPH_AGENT`.
+Everything that decides whether a ticket is done well - the queue, the guards, the prompt, the
+completion promise - stays the same for both, so only two things are agent-specific: the command
+line, and turning what the agent prints into one result shape for `costs.tsv` and the promise check.
+
+opencode runs with `--standalone`, a private server per iteration.
+Its shared background service keeps instruction files it has already read, so an `AGENTS.md`
+edited between iterations would go unseen, which breaks the rule that every iteration starts fresh.
+
+opencode reads `AGENTS.md` and stops at the git root, while Claude reads every `CLAUDE.md` up through
+the parents.
+In a multi-repo workspace the repo map sits above every repo, so the loop inlines the `CLAUDE.md`
+files opencode would miss.
+Both agents then start from the same instructions, which is the only way a comparison between them
+on the same tickets means anything.
+
+Claude stays the default, so a workspace that never sets `RALPH_AGENT` runs exactly as before.
+
 ## Attribution
 
 The Ralph technique is Geoffrey Huntley's. beads is Steve Yegge's. The skills the loop and its

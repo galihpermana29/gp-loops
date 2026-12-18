@@ -9,8 +9,9 @@ Do not change repos.
 
 ## 0. Orient
 
-The workspace guide and this repo's conventions are loaded for you already:
-`CLAUDE.md` files in this repo and in its parent directories are read automatically.
+The workspace guide and this repo's conventions are loaded for you already: your agent reads this
+repo's instruction file itself, and the loop inlines at the end of this prompt any workspace file
+your agent would not load.
 Do not spend a tool call re-reading them.
 
 Read these two before doing anything else, since they are not loaded automatically:

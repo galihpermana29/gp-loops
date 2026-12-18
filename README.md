@@ -1,8 +1,8 @@
 # gp-loop
 
-An autonomous coding loop for Claude Code, driven by a [beads](https://github.com/gastownhall/beads) queue.
+An autonomous coding loop for Claude Code or opencode, driven by a [beads](https://github.com/gastownhall/beads) queue.
 
-You write tickets. The loop picks up each one in a fresh `claude --print` process, implements it,
+You write tickets. The loop picks up each one in a fresh `claude --print` (or `opencode run`) process, implements it,
 verifies it, commits, and moves to the next. Every iteration starts with an empty context window,
 so nothing carries over except what is written to disk.
 
@@ -13,7 +13,7 @@ so nothing carries over except what is written to disk.
 
 ## ⚠️ Read this before installing
 
-**The loop runs Claude with `--dangerously-skip-permissions`.**
+**The loop runs Claude with `--dangerously-skip-permissions`, or opencode with `--auto`.**
 
 That flag exists because an unattended loop cannot answer permission prompts. It means every
 iteration can read, write, and execute anything your user account can, without asking you first.
@@ -40,8 +40,14 @@ at your usage before letting it run in double digits.
 
 Every iteration writes what it cost to `.workspace/costs.tsv` — tokens, cache, subagents spawned,
 and which model actually ran. Read that file before your second batch. In particular, an unset
-`RALPH_MODEL` means the loop inherits your Claude Code default, so if that is Opus then every
+`RALPH_MODEL` means the loop inherits your agent's default, so if that is Opus then every
 iteration is an Opus iteration; `RALPH_MODEL=sonnet ./ralph.sh 5` is the knob.
+
+**Choosing the agent.** `RALPH_AGENT=opencode ./ralph.sh 1` runs the same loop with opencode instead
+of Claude Code. Its model names read `provider/model`, for example
+`RALPH_MODEL=opencode-go/kimi-k3`. The queue, guards, prompt and `costs.tsv` are the same for both,
+which is what makes the two comparable on the same tickets. On a subscription such as OpenCode Go,
+`cost_usd` reads 0; the token columns are still filled in.
 
 By using this you accept the risk. See [LICENSE](LICENSE) — it is provided as is, with no warranty.
 
@@ -51,7 +57,7 @@ By using this you accept the risk. See [LICENSE](LICENSE) — it is provided as 
 
 | | |
 |---|---|
-| [Claude Code](https://claude.com/claude-code) | the agent the loop drives |
+| [Claude Code](https://claude.com/claude-code) or [opencode](https://opencode.ai) | the agent the loop drives; Claude Code is the default, `RALPH_AGENT=opencode` picks the other |
 | [beads](https://github.com/gastownhall/beads) (`bd`) | the ticket queue |
 | `git`, `jq` | |
 | zsh or bash | fish works, with one manual step |

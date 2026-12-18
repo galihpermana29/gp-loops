@@ -128,6 +128,15 @@ Two things about how it runs:
 of your house style, and the conventions section is where it is most likely to overreach. It lands
 git-excluded like the starter, so nothing reaches your collaborators until you commit it.
 
+## After init
+
+When the run that creates the queue finds an executable `~/.config/gp-loop/after-init` (or the path in
+`GP_LOOP_AFTER_INIT`), it offers to run it with the workspace root as its only argument.
+This is where a machine keeps a step this skill cannot know about, such as registering the new queue
+with a shared board on a home server.
+The bootstrap asks in the terminal; run by an agent, it reports a todo instead, and the agent asks in
+the chat.
+
 ## 5. The skills
 
 The loop itself uses one, and the workflow around it needs a second:
